@@ -2,6 +2,9 @@
 
 Newest first. Each release's notes on GitHub, and the app's *What's new* window, come from this file.
 
+## 1.0.7 (2026-12-12)
+- Fixed an empty update bar that showed at the top of the window when no update was available.
+
 ## 1.0.6 (2026-12-12)
 - Every tailored resume now comes with a matching cover letter PDF in the same folder. It's written from the tailored resume and the job posting, uses the posting's keywords, and only talks about experience that's on your resume.
 - The letter uses your resume's name, contact details and font, and fits on one page.
