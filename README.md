@@ -56,6 +56,12 @@ Your data lives in `~/Documents/JobSwipe/` (`JOBSWIPE_DATA` overrides): `resumes
 resumes), `settings.json` (which one is the default), and optionally `skills/research` and
 `skills/writing` for your own skill files.
 
+**Models:** the app lists the model CLIs it can drive (`claude`, `codex`, `grok`) and whether each is
+installed on this computer; switch each researcher on or off under *Models*. The choice is saved per
+computer like the output folder. Claude is always needed (it reads the posting, writes the final
+wording and runs Quick); Grok is off by default because it is slow. With one researcher the review
+round is skipped.
+
 **Output folder:** finished resumes go to `~/Documents/JobSwipe/runs/` until you pick another folder
 under *Output folder* in the app (**Choose…**, or type a path and **Save**; **Default** goes back).
 The choice is per computer, stored outside Documents (Linux `~/.config/JobSwipe/machine.json`, Mac

@@ -1,7 +1,7 @@
 {
   "name": "jobswipe",
   "productName": "JobSwipe",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Tailors a resume's wording to a job posting with Claude and Codex, keeping its design exactly.",
   "main": "desktop/main.js",
   "author": "Ascended Entertainment",
@@ -15,7 +15,7 @@
     "dist:linux": "electron-builder --linux",
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac --x64 --arm64",
-    "dist:ext": "mkdir -p dist && cd extension && zip -qr \"../dist/JobSwipe-Extension-$npm_package_version.zip\" . -x '.*'"
+    "dist:ext": "mkdir -p dist && rm -f \"dist/JobSwipe-Extension-$npm_package_version.zip\" && cd extension && zip -qr \"../dist/JobSwipe-Extension-$npm_package_version.zip\" . -x '.*'"
   },
   "devDependencies": {
     "electron": "42.4.0",

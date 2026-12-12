@@ -95,19 +95,47 @@ def set_output_dir(path):
         except OSError as e:
             raise ValueError(f"Can't write to {p}: {e.strerror or e}.")
         path = str(p)
+    save_machine(output_dir=path)
+    return runs_dir()
+
+
+def save_machine(**changes):
     cfg = machine_config()
     cfg.parent.mkdir(parents=True, exist_ok=True)
-    cfg.write_text(json.dumps({**machine_settings(), "output_dir": path}, indent=1), encoding="utf-8")
-    return runs_dir()
+    cfg.write_text(json.dumps({**machine_settings(), **changes}, indent=1), encoding="utf-8")
+
+
+def models():
+    """Each model CLI on this computer: installed, and switched on for research (saved per machine)."""
+    chosen = machine_settings().get("models", {})
+    return [{"id": m, **info, "installed": bool(shutil.which(m)),
+             "enabled": bool(shutil.which(m)) and chosen.get(m, info["default"])} for m, info in MODEL_INFO.items()]
+
+
+def set_model(model_id, on):
+    if model_id not in MODEL_INFO:
+        raise ValueError(f"Unknown model {model_id!r}.")
+    if on and not shutil.which(model_id):
+        raise ValueError(f"The {model_id} command isn't installed on this computer.")
+    save_machine(models={**machine_settings().get("models", {}), model_id: bool(on)})
+    return models()
+
+
+def active_researchers():
+    return [m["id"] for m in models() if m["enabled"]]
 
 # Research: efficient models at medium effort. model None = the CLI's own default.
 RESEARCHERS = {
     "claude": {"model": "sonnet", "effort": "medium"},
     "codex": {"model": None, "effort": "medium"},
-    # Grok is off: through the Cursor login it thinks 17-19K tokens per call whatever the effort setting
-    # (low: ~220s, medium: >420s, grok-4.6 the same) where Claude and Codex take under a minute.
-    # Uncomment to bring it back; the rest of the code handles any set of researchers.
-    # "grok": {"model": "grok-4.7", "effort": "low", "max_turns": 2, "timeout": 300},
+    # Off by default: through a Cursor login Grok thought 17-19K tokens per call whatever the effort
+    # setting (3-7 minutes) where Claude and Codex take under a minute. Turn it on per machine in the app.
+    "grok": {"model": "grok-4.7", "effort": "low", "max_turns": 2, "timeout": 300},
+}
+MODEL_INFO = {  # shown in the app's Models setting
+    "claude": {"label": "Claude", "detail": "Sonnet researches. Claude still reads the posting, writes the final wording and runs Quick when this is off", "default": True},
+    "codex": {"label": "Codex", "detail": "OpenAI Codex researches", "default": True},
+    "grok": {"label": "Grok", "detail": "Grok researches; slow, often 3 to 7 minutes per call", "default": False},
 }
 SCOUT = {"model": "sonnet", "effort": "medium"}  # the only web step in full mode: the posting and its company
 SKILLS = (HERE / "skills", DATA / "skills")  # research/*.md and writing/*.md go into the prompts; add your own under DATA
@@ -424,8 +452,12 @@ def dossier_text(d, job_text):
 NO_TOOLS = "Everything you need is in this prompt: do not use tools or the web."
 
 
-def research_prompt(dossier, resume):
-    return f"""You are one of {len(RESEARCHERS)} researchers ({", ".join(n.capitalize() for n in RESEARCHERS)}) tailoring a resume to one job posting. {NO_TOOLS}
+def team(names):
+    return f"{len(names)} researcher{'s' if len(names) > 1 else ''} ({', '.join(MODEL_INFO[n]['label'] for n in names)})"
+
+
+def research_prompt(dossier, resume, names):
+    return f"""You are one of {team(names)} tailoring a resume to one job posting. {NO_TOOLS}
 Work at medium depth: study the dossier, map the posting's requirements to the resume's evidence as the skill describes, then propose edits.
 
 Return: company (the hiring company; the recruiter or agency if the company is hidden); target_title (the posting's job title); keywords (terms an applicant tracking system or AI screener for this posting will look for, most important first, with where they appear in the posting); edits (segment id, the segment's full new text, why); notes (risks, and requirements the resume cannot truthfully cover).
@@ -441,7 +473,7 @@ RESUME SEGMENTS:
 
 
 def agree_prompt(dossier, resume, proposals):
-    return f"""{len(RESEARCHERS)} researchers ({", ".join(n.capitalize() for n in RESEARCHERS)}) independently proposed keywords and edits for the same resume and job posting. {NO_TOOLS}
+    return f"""{team(list(proposals))} independently proposed keywords and edits for the same resume and job posting. {NO_TOOLS}
 Review all of them against the posting, the skill and the rules, then give your revised position: the keywords you agree should be targeted, and your best edit set (adopt others' edits where they are better). Note real disagreements briefly.
 
 {dossier}
@@ -458,7 +490,7 @@ RESUME SEGMENTS:
 
 
 def write_prompt(dossier, resume, agreed, revised):
-    return f"""You are the final writer. {len(RESEARCHERS)} researchers ({", ".join(n.capitalize() for n in RESEARCHERS)}) studied this job posting, then reviewed each other's work. {NO_TOOLS}
+    return f"""You are the final writer. {team(list(revised))} studied this job posting{", then reviewed each other's work" if len(revised) > 1 else ""}. {NO_TOOLS}
 Keywords at least two of them agreed on: {json.dumps(agreed, ensure_ascii=False)}
 Use their revised proposals below as input, settle any disagreements, and write the final wording following the skill. Prioritise the agreed keywords and the posting's must-haves. Return the full new text for each segment you change, and a short summary of the strategy.
 
@@ -589,18 +621,25 @@ def run(base, urls, job_text, shots, out, log=print, quick=False):
             log(f"  scout: FAILED ({str(e)[:300]}); researchers get the raw posting text")
         dossier = dossier_text(scout, job_txt)
 
-        who = " and ".join(n.capitalize() for n in RESEARCHERS)
+        names = active_researchers()
+        if not names:
+            raise RuntimeError("No research models are switched on for this computer. Turn one on under Models, or use Quick.")
+        who = " and ".join(MODEL_INFO[n]["label"] for n in names)
         log(f"Round 1: {who} research the dossier (no tools, no web)")
-        p1 = research_prompt(dossier, resume)
-        r1 = parallel(lambda n: agent(n, p1, R1_SCHEMA, jobdir, **RESEARCHERS[n]), list(RESEARCHERS), log)
+        p1 = research_prompt(dossier, resume, names)
+        r1 = parallel(lambda n: agent(n, p1, R1_SCHEMA, jobdir, **RESEARCHERS[n]), names, log)
         if not r1:
             raise RuntimeError("Every researcher failed; see the log.")
         save("round1.json", r1)
 
-        log("Round 2: each reviews all proposals and revises")
-        p2 = agree_prompt(dossier, resume, r1)
-        r2 = parallel(lambda n: agent(n, p2, R2_SCHEMA, jobdir, **RESEARCHERS[n]), list(r1), log) or \
-            {n: {"keywords": [k["term"] for k in v["keywords"]], "edits": v["edits"], "disagreements": ""} for n, v in r1.items()}
+        as_r2 = {n: {"keywords": [k["term"] for k in v["keywords"]], "edits": v["edits"], "disagreements": ""} for n, v in r1.items()}
+        if len(r1) > 1:
+            log("Round 2: each reviews all proposals and revises")
+            p2 = agree_prompt(dossier, resume, r1)
+            r2 = parallel(lambda n: agent(n, p2, R2_SCHEMA, jobdir, **RESEARCHERS[n]), list(r1), log) or as_r2
+        else:
+            log("Round 2 skipped: only one researcher")
+            r2 = as_r2
         save("round2.json", r2)
         votes = Counter(k for v in r2.values() for k in {k.strip().lower() for k in v["keywords"]})
         agreed = [k for k, c in votes.most_common() if c >= min(2, len(r2))]
@@ -858,6 +897,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if u.path == "/info":
             return self.send(200, json.dumps({"app": "jobswipe", "runs": str(runs_dir()), "data": str(DATA),
                                               "output_is_default": not machine_settings().get("output_dir"),
+                                              "models": models(),
                                               "resumes": resume_list(), "default": default_resume()}))
         if u.path == "/status":  # ?ids=a,b for those jobs, otherwise every job since the app started, newest first
             out = []
@@ -896,6 +936,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.send(403, '{"error":"Change the output folder in the JobSwipe app."}')
                 out = set_output_dir(json.loads(self.body(10_000) or b"{}").get("path", ""))
                 return self.send(200, json.dumps({"runs": str(out), "output_is_default": not machine_settings().get("output_dir")}))
+            if self.path == "/settings/models":  # JSON {"id": "codex", "enabled": false}
+                if not self.own_page():
+                    return self.send(403, '{"error":"Change models in the JobSwipe app."}')
+                req = json.loads(self.body(10_000) or b"{}")
+                return self.send(200, json.dumps({"models": set_model(req.get("id", ""), req.get("enabled"))}))
             if self.path == "/open":  # JSON {"id": job id}: show a finished job's folder
                 st = JOBS.get(json.loads(self.body(10_000) or b"{}").get("id", ""))
                 if not st or not st["dir"]:
@@ -1010,7 +1055,8 @@ def selftest():
     assert "success profile" in skills("research") and "Reframing" in skills("writing"), "skills folder missing"
     d = dossier_text({"company": "Acme", "target_title": "Head of X", "posting_text": "P", "company_context": "C", "success_profile": "S"}, "raw")
     assert "Acme" in d and "raw" not in d and "raw" in dossier_text(None, "raw")
-    assert "Reframing" in research_prompt(d, "r") and NO_TOOLS in write_prompt(d, "r", [], {})
+    assert "Reframing" in research_prompt(d, "r", ["claude", "codex"]) and NO_TOOLS in write_prompt(d, "r", [], {"claude": {}})
+    assert "2 researchers (Claude, Codex)" in research_prompt(d, "r", ["claude", "codex"])
     class H:  # the local API's origin rules
         server = type("S", (), {"server_address": ("127.0.0.1", 8731)})()
         def __init__(self, host, origin):
@@ -1049,6 +1095,20 @@ def selftest():
         except ValueError:
             pass
         assert runs_dir() == out and set_output_dir("") == DATA / "runs"
+        on = {m["id"]: m["enabled"] for m in models()}  # model switches: defaults, saved choice, not-installed stays off
+        assert on["grok"] is False or not shutil.which("grok")
+        if shutil.which("codex"):
+            assert on["codex"]
+            set_model("codex", False)
+            assert "codex" not in active_researchers() and runs_dir() == DATA / "runs", "other settings kept"
+            set_model("codex", True)
+            assert "codex" in active_researchers()
+        for bad in (lambda: set_model("nope", True), lambda: set_model("definitely-not-a-cli", True)):
+            try:
+                bad()
+                raise AssertionError("should have refused")
+            except ValueError:
+                pass
     machine_config = keep_cfg
     import ast  # the desktop app accepts Python 3.10+, so the engine must parse there
     ast.parse(Path(__file__).read_text(encoding="utf-8"), feature_version=(3, 10))

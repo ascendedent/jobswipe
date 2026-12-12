@@ -40,6 +40,11 @@
   .run .dir { font:12px ui-monospace, monospace; color:var(--muted); margin-top:6px; overflow-wrap:anywhere; }
   details pre { white-space:pre-wrap; font:12px/1.5 ui-monospace, monospace; max-height:260px; overflow:auto; margin:6px 0 0; }
   .err { color:var(--err); font-weight:600; }
+  .models { border:1px solid var(--line); border-radius:10px; background:var(--card); padding:4px 14px; }
+  .models label { display:flex; gap:10px; align-items:flex-start; font-weight:400; margin:10px 0; }
+  .models input { margin-top:4px; }
+  .models .name { font-weight:600; }
+  .models .off { color:var(--muted); }
   h2 .hint { text-transform:none; letter-spacing:0; font-weight:400; }
   .resume-row { display:flex; gap:10px; align-items:center; }
   .resume-row select { flex:1; }
@@ -50,7 +55,7 @@
 <body>
 <main>
   <h1>JobSwipe</h1>
-  <p class="lede">Add one card per job. Claude and Codex research each posting and agree on keywords, Claude Opus rewrites the wording, and your layout stays exactly as it is. Every job starts at once with its own fresh Claude and Codex, and gets its own Company / Role folder. <b>Quick</b> skips the multi-model research: Claude Opus researches and rewrites alone.</p>
+  <p class="lede">Add one card per job. The research models you switch on below study each posting and agree on keywords, Claude Opus rewrites the wording, and your layout stays exactly as it is. Every job starts at once with its own fresh agents and gets its own Company / Role folder. <b>Quick</b> skips the multi-model research: Claude Opus researches and rewrites alone.</p>
 
   <form id="f">
     <label for="resume_name">Base resume <span class="hint">(HTML file that carries the design; the default is what the Chrome extension uses)</span></label>
@@ -65,6 +70,8 @@
       <button type="button" class="link" id="outdir_save">Save</button>
       <button type="button" class="link" id="outdir_reset">Default</button>
     </div>
+    <label id="models_label">Models <span class="hint">(for this computer: which installed CLIs research each job)</span></label>
+    <div class="models" id="models" role="group" aria-labelledby="models_label"></div>
     <label for="addresume">Add or replace a resume <span class="hint">(same file name replaces the saved copy)</span></label>
     <input type="file" id="addresume" accept=".html,.htm">
 
@@ -146,7 +153,34 @@ function showResumes(d) {
 fetch('/info').then(r => r.json()).then(d => {
   showResumes(d);
   showOutput(d);
+  showModels(d.models);
 });
+function showModels(list) {
+  const box = document.getElementById('models');
+  box.replaceChildren(...list.map(m => {
+    const row = document.createElement('label');
+    const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: m.enabled, disabled: !m.installed });
+    cb.addEventListener('change', async () => {
+      formerr.textContent = '';
+      try { showModels((await post('/settings/models', { id: m.id, enabled: cb.checked })).models); }
+      catch (err) { formerr.textContent = err.message; cb.checked = !cb.checked; }
+    });
+    const text = document.createElement('span');
+    const name = Object.assign(document.createElement('span'), { className: 'name', textContent: m.label });
+    const note = Object.assign(document.createElement('span'), { className: m.installed ? '' : 'off',
+      textContent: m.installed ? ` · ${m.detail}` : ` · not installed on this computer` });
+    text.append(name, note);
+    row.append(cb, text);
+    return row;
+  }));
+  const research = list.filter(m => m.enabled);
+  const hint = document.createElement('p'); hint.className = 'hint';
+  hint.textContent = !list.find(m => m.id === 'claude')?.installed
+    ? 'Claude is required: it reads the posting, writes the final wording and does Quick mode. Install Claude Code and sign in.'
+    : research.length ? `Tailor resumes uses ${research.map(m => m.label).join(' and ')} for research. Quick always uses Claude alone.`
+    : 'No research models on: Tailor resumes will refuse. Turn one on, or use Quick.';
+  box.append(hint);
+}
 const outPath = document.getElementById('outdir_path');
 function showOutput(d) {
   outPath.value = d.runs;
