@@ -1,7 +1,7 @@
 {
   "name": "jobswipe",
   "productName": "JobSwipe",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Tailors a resume's wording to a job posting with Claude and Codex, keeping its design exactly.",
   "main": "desktop/main.js",
   "author": "Ascended Entertainment",

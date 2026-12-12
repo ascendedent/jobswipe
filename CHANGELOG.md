@@ -2,6 +2,9 @@
 
 Newest first. Each release's notes on GitHub, and the app's *What's new* window, come from this file.
 
+## 1.0.5 (2026-12-12)
+- The Chrome extension only suggests downloading a new copy when it was loaded by hand; copies from the Chrome Web Store update themselves.
+
 ## 1.0.4 (2026-12-12)
 - Update from inside the app: JobSwipe checks for new versions, shows what changed, and installs the update when you click Update now.
 - New menu bar with Help: What's new, Check for updates, Source code and About JobSwipe.

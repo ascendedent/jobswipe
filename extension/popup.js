@@ -13,7 +13,8 @@ async function load() {
   catch (e) { $('status').textContent = 'App not running: open JobSwipe'; $('status').className = 'status bad'; return; }
   $('status').textContent = 'Connected to the app'; $('status').className = 'status ok';
   const mine = chrome.runtime.getManifest().version;
-  if (d.version && newer(d.version, mine)) {  // unpacked extensions don't update themselves
+  const self = await chrome.management.getSelf();  // getSelf needs no permission
+  if (self.installType === 'development' && d.version && newer(d.version, mine)) {  // Web Store copies update themselves; unpacked ones don't
     const box = $('extupdate'); box.hidden = false;
     box.append(`The app is on ${d.version}; this extension is ${mine}. `, Object.assign(document.createElement('a'), {
       href: 'https://github.com/ascendedent/jobswipe/releases/latest/download/JobSwipe-extension.zip', target: '_blank',
