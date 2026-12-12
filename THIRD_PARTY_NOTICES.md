@@ -1,7 +1,7 @@
 # Third-party notices
 
 `skills/research/job-research.md` and `skills/writing/resume-optimization.md` are adapted from
-[varunr89/resume-tailoring-skill](https://github.com/varunr89/resume-tailoring-skill), used under the MIT License:
+[varunr89/resume-tailoring-skill](https://github.com/varunr89/resume-tailoring-skill), used under the MIT License (JobSwipe as a whole is GPL-3.0; see LICENSE):
 
 ```
 MIT License

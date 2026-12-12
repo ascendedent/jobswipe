@@ -1,14 +1,13 @@
 {
   "name": "jobswipe",
   "productName": "JobSwipe",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Tailors a resume's wording to a job posting with Claude and Codex, keeping its design exactly.",
   "main": "desktop/main.js",
   "author": "Ascended Entertainment",
   "homepage": "https://ascendedent.com",
   "desktopName": "jobswipe.desktop",
-  "license": "UNLICENSED",
-  "private": true,
+  "license": "GPL-3.0-only",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --linux",
@@ -40,6 +39,10 @@
       {
         "from": "skills",
         "to": "engine/skills"
+      },
+      {
+        "from": "CHANGELOG.md",
+        "to": "engine/CHANGELOG.md"
       }
     ],
     "linux": {
@@ -119,5 +122,6 @@
       "identity": "-",
       "hardenedRuntime": false
     }
-  }
+  },
+  "private": true
 }

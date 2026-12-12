@@ -897,7 +897,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if u.path == "/info":
             return self.send(200, json.dumps({"app": "jobswipe", "runs": str(runs_dir()), "data": str(DATA),
                                               "output_is_default": not machine_settings().get("output_dir"),
-                                              "models": models(),
+                                              "models": models(), "version": os.environ.get("JOBSWIPE_VERSION", ""),
                                               "resumes": resume_list(), "default": default_resume()}))
         if u.path == "/status":  # ?ids=a,b for those jobs, otherwise every job since the app started, newest first
             out = []

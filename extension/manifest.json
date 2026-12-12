@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "JobSwipe",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Send the job listing you're looking at to the JobSwipe desktop app, tailored against your default resume.",
   "action": {
     "default_title": "Tailor my resume to this job",

@@ -11,6 +11,20 @@
   main { max-width:760px; margin:48px auto; padding:0 24px 80px; }
   h1 { font:400 34px/1.1 Georgia, serif; margin:0 0 6px; }
   h2 { font:600 13px system-ui; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); margin:36px 0 10px; }
+  .update { display:flex; gap:14px; align-items:center; justify-content:space-between; border:1px solid var(--accent); border-radius:10px; background:#eef5f1; padding:10px 14px; margin:0 0 18px; }
+  .update button { font:600 14px system-ui; border:0; border-radius:7px; background:var(--accent); color:#fff; padding:8px 14px; cursor:pointer; }
+  .update button:disabled { opacity:.6; cursor:default; }
+  .update .actions { display:flex; gap:14px; align-items:center; }
+  dialog#news { width:min(620px, 90vw); max-height:80vh; border:1px solid var(--line); border-radius:12px; padding:0; background:var(--bg); color:var(--ink); }
+  dialog#news::backdrop { background:rgb(0 0 0 / .35); }
+  #news .head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:16px 20px; border-bottom:1px solid var(--line); }
+  #news .head h2 { margin:0; }
+  #news .body { padding:4px 20px 18px; overflow:auto; max-height:calc(80vh - 70px); }
+  #news h3 { font:600 16px system-ui; margin:18px 0 4px; }
+  #news h3 .new { font:600 11px system-ui; letter-spacing:.06em; text-transform:uppercase; color:#fff; background:var(--accent); border-radius:4px; padding:2px 6px; margin-left:8px; vertical-align:2px; }
+  #news ul { margin:4px 0; padding-left:20px; }
+  footer { margin:40px 0 0; font-size:13px; color:var(--muted); }
+  footer button.link { font-size:13px; }
   p.lede { color:var(--muted); margin:0 0 28px; }
   label { display:block; font-weight:600; margin:14px 0 6px; }
   .hint { font-weight:400; color:var(--muted); font-size:13px; }
@@ -54,6 +68,7 @@
 </head>
 <body>
 <main>
+  <div class="update" id="update" role="status" hidden><span id="update_text"></span><span class="actions"><button type="button" class="link" id="update_news">What's new</button><button type="button" id="update_go">Update now</button></span></div>
   <h1>JobSwipe</h1>
   <p class="lede">Add one card per job. The research models you switch on below study each posting and agree on keywords, Claude Opus rewrites the wording, and your layout stays exactly as it is. Every job starts at once with its own fresh agents and gets its own Company / Role folder. <b>Quick</b> skips the multi-model research: Claude Opus researches and rewrites alone.</p>
 
@@ -88,7 +103,13 @@
   <h2>Runs <span class="hint">(from this window and the Chrome extension)</span></h2>
   <p class="hint" id="outdir"></p>
   <div id="runs" aria-live="polite"><p class="hint">Nothing yet.</p></div>
+  <footer id="about" hidden>JobSwipe <span id="appversion"></span> · <button type="button" class="link" id="news_open">What's new</button> · <button type="button" class="link" id="update_check">Check for updates</button></footer>
 </main>
+
+<dialog id="news" aria-labelledby="news_title">
+  <div class="head"><h2 id="news_title">What's new</h2><span class="update actions" style="border:0;background:none;padding:0;margin:0"><button type="button" id="news_update" hidden>Update now</button><button type="button" class="link" id="news_close" autofocus>Close</button></span></div>
+  <div class="body" id="news_body"></div>
+</dialog>
 
 <template id="jobtpl">
   <fieldset class="job">
@@ -182,6 +203,65 @@ function showModels(list) {
   box.append(hint);
 }
 const outPath = document.getElementById('outdir_path');
+// Updates come from the desktop app (window.jobswipe); a plain browser tab shows none of this.
+function showUpdate(s) {
+  if (!s) return;
+  document.getElementById('about').hidden = false;
+  document.getElementById('appversion').textContent = s.version;
+  document.getElementById('update').hidden = !s.update;
+  if (s.update) document.getElementById('update_text').textContent = `JobSwipe ${s.update.version} is available (you have ${s.version}).`;
+  const go = document.getElementById('update_go');
+  go.disabled = s.updating;
+  go.textContent = s.updating ? 'Downloading…' : 'Update now';
+}
+const newer = (a, b) => {
+  const [x, y] = [a, b].map(v => v.split('.').map(n => parseInt(n, 10) || 0));
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+// CHANGELOG.md is "## <version> (<date>)" headings and "- " bullets; versions above this copy get a badge.
+function renderChangelog(md, mine) {
+  const out = document.createDocumentFragment();
+  let ul = null;
+  for (const line of md.split('\n')) {
+    const h = line.match(/^## (\S+)(.*)$/), b = line.match(/^\s*[-*] (.+)$/);
+    if (h) {
+      const el = Object.assign(document.createElement('h3'), { textContent: `${h[1]}${h[2]}` });
+      if (newer(h[1], mine)) el.append(Object.assign(document.createElement('span'), { className: 'new', textContent: 'Not installed yet' }));
+      else if (h[1] === mine) el.append(Object.assign(document.createElement('span'), { className: 'new', textContent: 'Installed', style: 'background:var(--muted)' }));
+      out.append(el); ul = null;
+    } else if (b) {
+      if (!ul) out.append(ul = document.createElement('ul'));
+      ul.append(Object.assign(document.createElement('li'), { textContent: b[1] }));
+    } else if (line.trim() && !line.startsWith('#')) {
+      out.append(Object.assign(document.createElement('p'), { className: 'hint', textContent: line })); ul = null;
+    }
+  }
+  return out;
+}
+async function showNews() {
+  const d = await window.jobswipe.changelog();
+  if (!d) return;
+  const md = d.update?.changelog || d.installed || 'No changelog in this copy.';
+  document.getElementById('news_body').replaceChildren(renderChangelog(md, d.version));
+  const go = document.getElementById('news_update');
+  go.hidden = !d.update; go.disabled = d.updating;
+  if (d.update) go.textContent = `Update to ${d.update.version}`;
+  const dlg = document.getElementById('news');
+  if (!dlg.open) dlg.showModal();
+}
+if (window.jobswipe?.updateState) {
+  window.jobswipe.updateState().then(showUpdate);
+  window.jobswipe.onUpdate(showUpdate);
+  window.jobswipe.onShowChangelog(showNews);
+  document.getElementById('update_go').addEventListener('click', () => window.jobswipe.installUpdate());
+  document.getElementById('news_update').addEventListener('click', () => { document.getElementById('news').close(); window.jobswipe.installUpdate(); });
+  document.getElementById('update_check').addEventListener('click', () => window.jobswipe.checkUpdate());
+  document.getElementById('update_news').addEventListener('click', showNews);
+  document.getElementById('news_open').addEventListener('click', showNews);
+  document.getElementById('news_close').addEventListener('click', () => document.getElementById('news').close());
+}
+
 function showOutput(d) {
   outPath.value = d.runs;
   document.getElementById('outdir_hint').textContent = d.output_is_default

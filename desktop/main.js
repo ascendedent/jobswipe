@@ -52,7 +52,7 @@ function findPython(env) {
 async function startEngine() {
   if (await engineUp()) return;
   if (await portTaken()) throw new Error(`Another program is using port ${PORT}, which JobSwipe and its Chrome extension need. Close that program and open JobSwipe again.`);
-  const env = { ...process.env, PATH: toolPath(), PYTHONUTF8: '1' };  // UTF-8 everywhere, also on Windows
+  const env = { ...process.env, PATH: toolPath(), PYTHONUTF8: '1', JOBSWIPE_VERSION: app.getVersion() };  // UTF-8 everywhere, also on Windows
   const py = findPython(env);
   if (!py) {
     const { response } = await dialog.showMessageBox({ type: 'error', buttons: ['Get Python', 'Close'], defaultId: 0,
@@ -87,7 +87,6 @@ function createWindow() {
     backgroundColor: '#fffdf6', show: !START_HIDDEN,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.js') },
   });
-  win.removeMenu();
   win.loadURL(APP_URL);
   // PDFs and outside links open in the normal browser/viewer; the window only shows the app.
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
@@ -95,13 +94,147 @@ function createWindow() {
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } });
 }
 
-// Folder picker for the output folder setting; only answers our own window showing the app's page.
+// The page's IPC calls only count from our own window showing the app's page.
+const fromApp = e => win && e.sender === win.webContents && e.senderFrame.url.startsWith(APP_URL);
+
+// Folder picker for the output folder setting.
 ipcMain.handle('pick-folder', async (e, current) => {
-  if (!win || e.sender !== win.webContents || !e.senderFrame.url.startsWith(APP_URL)) return null;
+  if (!fromApp(e)) return null;
   const r = await dialog.showOpenDialog(win, { title: 'Choose where JobSwipe saves finished resumes',
     defaultPath: typeof current === 'string' && current ? current : os.homedir(), properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0];
 });
+
+// ---- updates: GitHub's latest release, then the installer that matches how this copy was installed ----
+const REPO = 'ascendedent/jobswipe';
+let update = null, updating = false;  // update: { version, url, notes } when a newer release exists
+const newer = (a, b) => {
+  const [x, y] = [a, b].map(v => v.split('.').map(n => parseInt(n, 10) || 0));
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+function installerName() {  // the fixed names every release also carries (see .github/workflows/build.yml)
+  if (process.platform === 'win32') return process.env.PORTABLE_EXECUTABLE_FILE ? 'JobSwipe-windows-portable.exe' : 'JobSwipe-windows-setup.exe';
+  if (process.platform === 'darwin') return process.arch === 'arm64' ? 'JobSwipe-mac-arm64.dmg' : 'JobSwipe-mac-intel.dmg';
+  return process.env.APPIMAGE ? 'JobSwipe-linux.AppImage' : 'JobSwipe-linux.rpm';
+}
+const updateState = () => ({ version: app.getVersion(), update, updating });
+function updateChanged() {
+  createTray();
+  if (win && !win.isDestroyed()) win.webContents.send('update', updateState());
+}
+async function checkUpdate(manual = false) {
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`,
+      { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error(r.status === 404 ? 'No public release found.' : `GitHub answered ${r.status}.`);
+    const rel = await r.json();
+    const version = String(rel.tag_name || '').replace(/^v/, '');
+    const asset = (rel.assets || []).find(a => a.name === installerName());
+    const was = update?.version;
+    update = newer(version, app.getVersion()) && asset ? { version, url: asset.browser_download_url, notes: rel.html_url } : null;
+    if (update) {  // the newest CHANGELOG.md, so people can read every change before they update
+      const log = (rel.assets || []).find(a => a.name === 'CHANGELOG.md');
+      update.changelog = log ? await fetch(log.browser_download_url, { signal: AbortSignal.timeout(15000) })
+        .then(r => (r.ok ? r.text() : ''), () => '') : '';
+      update.changelog ||= `## ${version}\n${rel.body || ''}`;
+    }
+    if (update && update.version !== was && !manual && Notification.isSupported()) {
+      const n = new Notification({ icon: icon(), title: `JobSwipe ${update.version} is available`, body: 'Open JobSwipe and click Update now.' });
+      n.on('click', () => showWindow());  // installing is always a deliberate button press
+      n.show();
+    }
+    if (manual && !update) dialog.showMessageBox({ message: `JobSwipe ${app.getVersion()} is the newest version.` });
+  } catch (e) {
+    if (manual) dialog.showMessageBox({ type: 'warning', message: "Couldn't check for updates.", detail: e.message });
+  }
+  updateChanged();
+  return updateState();
+}
+async function download(url, file) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(15 * 60_000) });
+  if (!r.ok) throw new Error(`Download failed: HTTP ${r.status}`);
+  const part = file + '.part';
+  fs.writeFileSync(part, Buffer.from(await r.arrayBuffer()));
+  fs.renameSync(part, file);
+}
+const run = (cmd, args) => new Promise(ok => spawn(cmd, args, { stdio: 'ignore' }).on('exit', code => ok(code)).on('error', () => ok(-1)));
+async function installUpdate() {
+  if (!update || updating) return;
+  const running = await api('/status').then(r => r.filter(j => !j.done).length, () => 0);
+  if (running) return dialog.showMessageBox({ type: 'info', message: 'Update after your running jobs finish.',
+    detail: `${running} resume${running > 1 ? 's are' : ' is'} still being tailored; updating restarts JobSwipe.` });
+  updating = true; updateChanged();
+  try {
+    const name = installerName();
+    const file = path.join(process.env.APPIMAGE ? path.dirname(process.env.APPIMAGE) : app.getPath('downloads'),
+      process.env.APPIMAGE ? '.JobSwipe-update.AppImage' : name);
+    await download(update.url, file);
+    if (process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_FILE) {
+      spawn(file, [], { detached: true, stdio: 'ignore' }).unref();  // the installer replaces this copy and starts the new one
+    } else if (process.platform === 'win32') {
+      shell.showItemInFolder(file);
+      await dialog.showMessageBox({ message: `JobSwipe ${update.version} is in your Downloads folder.`, detail: 'Use that file from now on; you can delete the old one.' });
+    } else if (process.platform === 'darwin') {
+      shell.openPath(file);
+      await dialog.showMessageBox({ message: `Drag JobSwipe into Applications and choose Replace.`, detail: 'JobSwipe quits now so the old copy can be replaced. Open it again afterwards.' });
+    } else if (process.env.APPIMAGE) {
+      fs.chmodSync(file, 0o755);
+      fs.renameSync(file, process.env.APPIMAGE);
+      app.relaunch({ execPath: process.env.APPIMAGE, args: [] });
+    } else {  // rpm: the system asks for the password, then JobSwipe restarts on the new version
+      if (await run('pkexec', ['rpm', '-U', file]) !== 0) {
+        shell.showItemInFolder(file);
+        throw new Error(`Install it from a terminal: sudo dnf install "${file}"`);
+      }
+      app.relaunch();
+    }
+    quitting = true;
+    app.quit();
+  } catch (e) {
+    updating = false; updateChanged();
+    dialog.showMessageBox({ type: 'warning', message: "The update didn't finish.", detail: e.message });
+  }
+}
+// ---- What's new, About, and the menu bar ----
+const changelog = () => { try { return fs.readFileSync(path.join(engineDir(), 'CHANGELOG.md'), 'utf8'); } catch { return ''; } };
+function toPage(channel) {  // after the window has loaded the app's page
+  showWindow();
+  const wc = win.webContents;
+  if (wc.isLoading()) wc.once('did-finish-load', () => wc.send(channel)); else wc.send(channel);
+}
+const showChangelog = () => toPage('show-changelog');
+const openResults = () => api('/info').then(d => shell.openPath(d.runs)).catch(() => {});
+async function showAbout() {
+  const { response } = await dialog.showMessageBox({ title: 'About JobSwipe', icon: icon(), message: `JobSwipe ${app.getVersion()}`,
+    detail: "Tailors your resume to the job you're looking at.\n\n© 2026 Ascended Entertainment\n"
+      + `Free software under the GNU General Public License v3.0.\n\nElectron ${process.versions.electron}`,
+    buttons: ['OK', "What's new", 'Source code'], defaultId: 0, cancelId: 0 });
+  if (response === 1) showChangelog();
+  if (response === 2) shell.openExternal(`https://github.com/${REPO}`);
+}
+function createMenu() {
+  const mac = process.platform === 'darwin';
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(mac ? [{ label: app.name, submenu: [{ label: 'About JobSwipe', click: () => showAbout() },
+      { label: 'Check for updates…', click: () => checkUpdate(true) }, { type: 'separator' },
+      { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' },
+      { label: 'Quit JobSwipe', accelerator: 'Cmd+Q', click: () => quit() }] }] : []),
+    { label: 'File', submenu: [{ label: 'Open results folder', click: openResults }, { type: 'separator' },
+      mac ? { role: 'close' } : { label: 'Quit', accelerator: 'Ctrl+Q', click: () => quit() }] },
+    { role: 'editMenu' },
+    { role: 'help', submenu: [
+      { label: "What's new", click: showChangelog },
+      { label: 'Check for updates…', click: () => checkUpdate(true) },
+      { label: 'Source code', click: () => shell.openExternal(`https://github.com/${REPO}`) },
+      ...(mac ? [] : [{ type: 'separator' }, { label: 'About JobSwipe', click: () => showAbout() }])] },
+  ]));
+}
+ipcMain.handle('changelog', e => (fromApp(e) ? { installed: changelog(), ...updateState() } : null));
+
+ipcMain.handle('update-state', e => (fromApp(e) ? updateState() : null));
+ipcMain.handle('update-check', e => (fromApp(e) ? checkUpdate(true) : null));
+ipcMain.handle('update-install', e => (fromApp(e) ? installUpdate() : null));
 
 // ---- start at login (same approach as Vid-Swipe) ----
 const autostartFile = () => path.join(os.homedir(), '.config', 'autostart', 'jobswipe.desktop');
@@ -121,16 +254,20 @@ function initAutostart() {  // first packaged run: start at login, then respect 
 }
 
 function createTray() {
-  tray = new Tray(process.platform === 'darwin' ? icon().resize({ height: 18 }) : icon().resize({ height: 32 }));
+  tray ??= new Tray(process.platform === 'darwin' ? icon().resize({ height: 18 }) : icon().resize({ height: 32 }));
   tray.setToolTip('JobSwipe');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open JobSwipe', click: () => showWindow() },
-    { label: 'Open results folder', click: () => api('/info').then(d => shell.openPath(d.runs)).catch(() => {}) },
+    { label: 'Open results folder', click: openResults },
+    { label: "What's new", click: showChangelog },
+    { label: 'About JobSwipe', click: () => showAbout() },
     { label: 'Start at login', type: 'checkbox', checked: autostartOn(), click: item => setAutostart(item.checked) },
+    update ? { label: updating ? 'Updating…' : `Update to ${update.version}`, enabled: !updating, click: () => installUpdate() }
+      : { label: 'Check for updates', click: () => checkUpdate(true) },
     { type: 'separator' },
     { label: 'Quit', click: () => quit() },
   ]));
-  tray.on('click', () => showWindow());
+  if (!tray.listenerCount('click')) tray.on('click', () => showWindow());
 }
 
 async function quit() {
@@ -178,8 +315,10 @@ app.on('window-all-closed', e => e.preventDefault?.());
 app.whenReady().then(async () => {
   try { await startEngine(); }
   catch (e) { if (!e.shown) dialog.showErrorBox('JobSwipe', e.message); quitting = true; return app.quit(); }
+  createMenu();
   createTray();
   createWindow();
   initAutostart();
   watchJobs();
+  if (app.isPackaged) { setTimeout(checkUpdate, 15_000); setInterval(checkUpdate, 6 * 3600_000); }
 });

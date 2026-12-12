@@ -62,6 +62,17 @@ computer like the output folder. Claude is always needed (it reads the posting, 
 wording and runs Quick); Grok is off by default because it is slow. With one researcher the review
 round is skipped.
 
+**Updates:** the desktop app checks for a new release when it starts and every 6 hours. When one is
+out, a banner and the tray menu offer **Update now**, which downloads the installer for your kind of
+install and runs it: Windows Setup installs and restarts, the AppImage replaces itself and restarts,
+the rpm asks for your password and restarts, and on a Mac the new dmg opens for you to drag across.
+*Check for updates* is at the bottom of the window and in the tray menu.
+
+**Always-newest download links:** every release also carries the same files under fixed names, so
+`https://github.com/ascendedent/jobswipe/releases/latest/download/<name>` always serves the newest:
+`JobSwipe-windows-setup.exe`, `JobSwipe-windows-portable.exe`, `JobSwipe-mac-arm64.dmg`,
+`JobSwipe-mac-intel.dmg`, `JobSwipe-linux.rpm`, `JobSwipe-linux.AppImage`, `JobSwipe-extension.zip`.
+
 **Output folder:** finished resumes go to `~/Documents/JobSwipe/runs/` until you pick another folder
 under *Output folder* in the app (**Choose…**, or type a path and **Save**; **Default** goes back).
 The choice is per computer, stored outside Documents (Linux `~/.config/JobSwipe/machine.json`, Mac
@@ -115,3 +126,9 @@ through the Cursor login whatever the effort setting; uncomment it in `RESEARCHE
 
 Always read `report.md` before sending: the guards stop invented numbers and protect facts, but only you
 can confirm every new word is true.
+
+## License
+
+JobSwipe is free software under the [GNU General Public License v3.0](LICENSE): you may use, study,
+change and share it, and anything you distribute that's based on it must be released under the same
+license. Copyright © 2026 Ascended Entertainment. Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

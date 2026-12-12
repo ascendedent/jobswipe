@@ -1,0 +1,21 @@
+# What's new in JobSwipe
+
+Newest first. Each release's notes on GitHub, and the app's *What's new* window, come from this file.
+
+## 1.0.4 (2026-12-12)
+- Update from inside the app: JobSwipe checks for new versions, shows what changed, and installs the update when you click Update now.
+- New menu bar with Help: What's new, Check for updates, Source code and About JobSwipe.
+- The Chrome extension tells you when a newer version of it is available.
+- JobSwipe is now open source under the GNU GPL v3.0.
+
+## 1.0.3 (2026-12-12)
+- Models setting: choose which AI tools installed on this computer (Claude, Codex, Grok) research each job. Grok is available again, off by default.
+
+## 1.0.2 (2026-12-12)
+- Housekeeping release. Nothing changes in how the app works.
+
+## 1.0.1 (2026-12-12)
+- Choose where finished resumes are saved on each computer. The choice is kept until you change it.
+
+## 1.0.0 (2026-12-12)
+- First release: the desktop app for Mac, Windows and Linux, and the Chrome extension.

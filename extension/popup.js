@@ -1,5 +1,10 @@
 const $ = id => document.getElementById(id);
 const sel = $('resume'), msg = $('msg');
+const newer = (a, b) => {
+  const [x, y] = [a, b].map(v => v.split('.').map(n => parseInt(n, 10) || 0));
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
 const say = (text, bad = false) => { msg.textContent = text; msg.className = bad ? 'err' : ''; };
 
 async function load() {
@@ -7,6 +12,13 @@ async function load() {
   try { d = await api('/info'); }
   catch (e) { $('status').textContent = 'App not running: open JobSwipe'; $('status').className = 'status bad'; return; }
   $('status').textContent = 'Connected to the app'; $('status').className = 'status ok';
+  const mine = chrome.runtime.getManifest().version;
+  if (d.version && newer(d.version, mine)) {  // unpacked extensions don't update themselves
+    const box = $('extupdate'); box.hidden = false;
+    box.append(`The app is on ${d.version}; this extension is ${mine}. `, Object.assign(document.createElement('a'), {
+      href: 'https://github.com/ascendedent/jobswipe/releases/latest/download/JobSwipe-extension.zip', target: '_blank',
+      textContent: 'Get the new extension' }), ', unzip it over this extension\'s folder, then click reload on chrome://extensions.');
+  }
   sel.replaceChildren(...d.resumes.map(n => Object.assign(document.createElement('option'), { value: n, textContent: n })));
   sel.value = d.default || '';
   const ready = d.resumes.length > 0;
