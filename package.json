@@ -1,0 +1,123 @@
+{
+  "name": "jobswipe",
+  "productName": "JobSwipe",
+  "version": "1.0.2",
+  "description": "Tailors a resume's wording to a job posting with Claude and Codex, keeping its design exactly.",
+  "main": "desktop/main.js",
+  "author": "Ascended Entertainment",
+  "homepage": "https://ascendedent.com",
+  "desktopName": "jobswipe.desktop",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux",
+    "dist:linux": "electron-builder --linux",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac --x64 --arm64",
+    "dist:ext": "mkdir -p dist && cd extension && zip -qr \"../dist/JobSwipe-Extension-$npm_package_version.zip\" . -x '.*'"
+  },
+  "devDependencies": {
+    "electron": "42.4.0",
+    "electron-builder": "26.15.2"
+  },
+  "build": {
+    "appId": "com.ascended.jobswipe",
+    "productName": "JobSwipe",
+    "files": [
+      "desktop/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "tailor.py",
+        "to": "engine/tailor.py"
+      },
+      {
+        "from": "ui.html",
+        "to": "engine/ui.html"
+      },
+      {
+        "from": "skills",
+        "to": "engine/skills"
+      }
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "rpm",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/build/icon.png",
+      "category": "Office",
+      "executableName": "jobswipe",
+      "syncDesktopName": true,
+      "maintainer": "Ascended Entertainment",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "rpm": {
+      "depends": [
+        "python3",
+        "poppler-utils"
+      ]
+    },
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "desktop/build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "artifactName": "${productName}-Setup-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-Portable-${version}-${arch}.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "desktop/build/icon.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false
+    }
+  }
+}

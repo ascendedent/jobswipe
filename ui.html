@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JobSwipe</title>
+<style>
+  :root { --ink:#1a1a17; --muted:#6b6a62; --line:#ddd8c9; --bg:#fffdf6; --card:#fff; --accent:#1d4f45; --err:#a3261b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:760px; margin:48px auto; padding:0 24px 80px; }
+  h1 { font:400 34px/1.1 Georgia, serif; margin:0 0 6px; }
+  h2 { font:600 13px system-ui; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); margin:36px 0 10px; }
+  p.lede { color:var(--muted); margin:0 0 28px; }
+  label { display:block; font-weight:600; margin:14px 0 6px; }
+  .hint { font-weight:400; color:var(--muted); font-size:13px; }
+  textarea, input[type=file], input[type=text], select { width:100%; font:inherit; padding:9px 11px; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+  textarea { min-height:64px; resize:vertical; }
+  fieldset.job { border:1px solid var(--line); border-radius:10px; background:var(--card); padding:4px 16px 16px; margin:0 0 14px; }
+  fieldset.job.active { border-color:var(--accent); }
+  legend { font-weight:600; padding:0 6px; }
+  .remove { float:right; margin-top:10px; background:none; border:0; color:var(--muted); cursor:pointer; font:inherit; text-decoration:underline; }
+  .drop { border:1.5px dashed var(--line); border-radius:8px; padding:10px; color:var(--muted); font-size:13px; }
+  .drop.over { border-color:var(--accent); }
+  .thumbs { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .thumbs img { height:56px; border:1px solid var(--line); border-radius:4px; }
+  .actions { display:flex; gap:12px; align-items:center; margin-top:18px; }
+  button.primary, button.secondary { font:600 15px system-ui; padding:11px 20px; border-radius:8px; cursor:pointer; }
+  button.primary { border:0; background:var(--accent); color:#fff; }
+  button.secondary { border:1px solid var(--accent); background:none; color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .run { border:1px solid var(--line); border-radius:10px; background:var(--card); padding:12px 16px; margin-bottom:10px; }
+  .run .top { display:flex; justify-content:space-between; gap:12px; }
+  .run .label { font-weight:600; overflow-wrap:anywhere; }
+  .run .state { color:var(--muted); white-space:nowrap; }
+  .run .state.ok { color:var(--accent); } .run .state.bad { color:var(--err); }
+  .run .last { color:var(--muted); font-size:13px; margin-top:4px; }
+  .run .files a { display:inline-block; margin:8px 14px 0 0; color:var(--accent); font-weight:600; }
+  .run .dir { font:12px ui-monospace, monospace; color:var(--muted); margin-top:6px; overflow-wrap:anywhere; }
+  details pre { white-space:pre-wrap; font:12px/1.5 ui-monospace, monospace; max-height:260px; overflow:auto; margin:6px 0 0; }
+  .err { color:var(--err); font-weight:600; }
+  h2 .hint { text-transform:none; letter-spacing:0; font-weight:400; }
+  .resume-row { display:flex; gap:10px; align-items:center; }
+  .resume-row select { flex:1; }
+  button.link { background:none; border:0; padding:0; color:var(--accent); font:600 15px system-ui; cursor:pointer; text-decoration:underline; }
+  .badge { font:600 11px system-ui; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); border:1px solid var(--line); border-radius:99px; padding:1px 8px; margin-left:8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>JobSwipe</h1>
+  <p class="lede">Add one card per job. Claude and Codex research each posting and agree on keywords, Claude Opus rewrites the wording, and your layout stays exactly as it is. Every job starts at once with its own fresh Claude and Codex, and gets its own Company / Role folder. <b>Quick</b> skips the multi-model research: Claude Opus researches and rewrites alone.</p>
+
+  <form id="f">
+    <label for="resume_name">Base resume <span class="hint">(HTML file that carries the design; the default is what the Chrome extension uses)</span></label>
+    <div class="resume-row">
+      <select id="resume_name"><option value="">No resumes saved yet: add one</option></select>
+      <button type="button" class="link" id="makedefault">Make default</button>
+    </div>
+    <label for="outdir_path">Output folder <span class="hint" id="outdir_hint">(for this computer; kept until you change it)</span></label>
+    <div class="resume-row">
+      <input type="text" id="outdir_path" spellcheck="false" aria-describedby="outdir_hint">
+      <button type="button" class="link" id="outdir_pick" hidden>Choose…</button>
+      <button type="button" class="link" id="outdir_save">Save</button>
+      <button type="button" class="link" id="outdir_reset">Default</button>
+    </div>
+    <label for="addresume">Add or replace a resume <span class="hint">(same file name replaces the saved copy)</span></label>
+    <input type="file" id="addresume" accept=".html,.htm">
+
+    <h2>Jobs</h2>
+    <div id="jobs"></div>
+    <div class="actions">
+      <button type="button" class="secondary" id="add">+ Add another job</button>
+      <button type="submit" class="secondary" id="quick" value="quick" title="Claude Opus alone researches and rewrites: faster, uses one subscription">Quick (Claude only)</button>
+      <button type="submit" class="primary" id="go">Tailor resumes</button>
+    </div>
+    <p id="formerr" class="err" role="alert"></p>
+  </form>
+
+  <h2>Runs <span class="hint">(from this window and the Chrome extension)</span></h2>
+  <p class="hint" id="outdir"></p>
+  <div id="runs" aria-live="polite"><p class="hint">Nothing yet.</p></div>
+</main>
+
+<template id="jobtpl">
+  <fieldset class="job">
+    <legend></legend>
+    <button type="button" class="remove">Remove</button>
+    <label>Posting links <span class="hint">one per line</span><textarea class="urls" placeholder="https://…"></textarea></label>
+    <label>Posting text <span class="hint">paste it if the link needs a login</span><textarea class="text"></textarea></label>
+    <label>Screenshots <span class="hint">choose, drop here, or click this card and paste (Ctrl+V)</span></label>
+    <div class="drop"><input type="file" class="shots" accept="image/*" multiple aria-label="Screenshots"><div class="thumbs"></div></div>
+  </fieldset>
+</template>
+
+<script>
+const jobsEl = document.getElementById('jobs'), tpl = document.getElementById('jobtpl');
+let active = null;
+
+function setActive(card) { document.querySelectorAll('.job').forEach(c => c.classList.toggle('active', c === card)); active = card; }
+function renumber() {
+  [...jobsEl.children].forEach((c, i) => {
+    c.querySelector('legend').textContent = `Job ${i + 1}`;
+    c.querySelector('.remove').hidden = jobsEl.children.length === 1;
+  });
+}
+function addShots(card, list) {
+  for (const f of list) if (f && f.type.startsWith('image/')) {
+    card.shots.push(f);
+    const img = document.createElement('img'); img.alt = f.name || 'screenshot'; img.src = URL.createObjectURL(f);
+    card.querySelector('.thumbs').append(img);
+  }
+}
+function addJob() {
+  const card = tpl.content.firstElementChild.cloneNode(true);
+  card.shots = [];
+  const drop = card.querySelector('.drop');
+  card.querySelector('.shots').addEventListener('change', e => { addShots(card, e.target.files); e.target.value = ''; });
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); addShots(card, e.dataTransfer.files); });
+  card.addEventListener('focusin', () => setActive(card));
+  card.addEventListener('click', () => setActive(card));
+  card.querySelector('.remove').addEventListener('click', () => { card.remove(); renumber(); setActive(jobsEl.lastElementChild); });
+  jobsEl.append(card); renumber(); setActive(card);
+  return card;
+}
+document.getElementById('add').addEventListener('click', () => addJob().querySelector('.urls').focus());
+document.addEventListener('paste', e => {
+  const imgs = [...e.clipboardData.items].map(i => i.getAsFile()).filter(Boolean);
+  if (imgs.length && active) { e.preventDefault(); addShots(active, imgs); }
+});
+addJob();
+
+const sel = document.getElementById('resume_name'), formerr = document.getElementById('formerr');
+function showResumes(d) {
+  const keep = sel.value;
+  sel.replaceChildren(...(d.resumes.length ? d.resumes : ['']).map(n => {
+    const o = document.createElement('option'); o.value = n;
+    o.textContent = !n ? 'No resumes saved yet: add one' : n + (n === d.default ? '  (default)' : '');
+    return o;
+  }));
+  sel.value = d.resumes.includes(keep) ? keep : (d.default || '');
+}
+fetch('/info').then(r => r.json()).then(d => {
+  showResumes(d);
+  showOutput(d);
+});
+const outPath = document.getElementById('outdir_path');
+function showOutput(d) {
+  outPath.value = d.runs;
+  document.getElementById('outdir_hint').textContent = d.output_is_default
+    ? '(the default; choose your own for this computer and it is kept until you change it)'
+    : '(for this computer; kept until you change it)';
+  document.getElementById('outdir').textContent = `Finished resumes are saved in ${d.runs}/<Company>/<Role (date)>/`;
+}
+async function saveOutput(path) {
+  formerr.textContent = '';
+  try { showOutput(await post('/settings/output', { path })); } catch (err) { formerr.textContent = err.message; }
+}
+document.getElementById('outdir_save').addEventListener('click', () => saveOutput(outPath.value));
+document.getElementById('outdir_reset').addEventListener('click', () => saveOutput(''));
+outPath.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveOutput(outPath.value); } });
+if (window.jobswipe?.pickFolder) {  // the desktop app offers the system folder picker
+  const pick = document.getElementById('outdir_pick');
+  pick.hidden = false;
+  pick.addEventListener('click', async () => { const dir = await window.jobswipe.pickFolder(outPath.value); if (dir) saveOutput(dir); });
+}
+async function post(path, body) {
+  const r = await fetch(path, body instanceof FormData ? { method: 'POST', body }
+    : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error);
+  return d;
+}
+document.getElementById('addresume').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  formerr.textContent = '';
+  const fd = new FormData(); fd.append('resume', f);
+  try { const d = await post('/resumes', fd); showResumes(d); sel.value = d.resumes.find(n => n === f.name.replace(/[^\w .()-]/g, '_')) || sel.value; }
+  catch (err) { formerr.textContent = err.message; }
+  e.target.value = '';
+});
+document.getElementById('makedefault').addEventListener('click', async () => {
+  formerr.textContent = '';
+  try { showResumes(await post('/resumes/default', { name: sel.value })); } catch (err) { formerr.textContent = err.message; }
+});
+
+const go = document.getElementById('go'), quickBtn = document.getElementById('quick');
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  formerr.textContent = '';
+  const fd = new FormData();
+  if (!sel.value) { formerr.textContent = 'Add a base resume first.'; return; }
+  fd.append('resume_name', sel.value);
+  const cards = [...jobsEl.children];
+  fd.append('jobs', cards.length);
+  if (e.submitter?.value === 'quick') fd.append('mode', 'quick');
+  cards.forEach((c, i) => {
+    fd.append(`urls_${i}`, c.querySelector('.urls').value);
+    fd.append(`text_${i}`, c.querySelector('.text').value);
+    c.shots.forEach((f, k) => fd.append(`shots_${i}`, f, f.name || `paste-${k + 1}.png`));
+  });
+  go.disabled = quickBtn.disabled = true;
+  try {
+    const r = await fetch('/run', { method: 'POST', body: fd });
+    const d = await r.json();
+    if (!r.ok) { formerr.textContent = d.error; return; }
+    jobsEl.replaceChildren(); addJob();
+    poll();
+  } finally { go.disabled = quickBtn.disabled = false; }
+});
+
+let timer = null;
+async function poll() {
+  clearTimeout(timer);
+  let runs = [];
+  try { runs = await (await fetch('/status')).json(); } catch { timer = setTimeout(poll, 5000); return; }
+  const box = document.getElementById('runs');
+  if (!runs.length) { timer = setTimeout(poll, 3000); return; }
+  const open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id));
+  box.replaceChildren(...runs.map(r => {
+    const el = document.createElement('div'); el.className = 'run';
+    const top = document.createElement('div'); top.className = 'top';
+    const label = document.createElement('div'); label.className = 'label'; label.textContent = r.dir ? r.dir.split('/').slice(-2).join(' / ') : r.label;
+    const state = document.createElement('div'); state.className = 'state';
+    state.textContent = r.error ? 'Failed' : r.done ? 'Done' : 'Working…';
+    if (r.done) state.classList.add(r.error ? 'bad' : 'ok');
+    if (r.source === 'extension') { const b = document.createElement('span'); b.className = 'badge'; b.textContent = 'Chrome'; label.append(b); }
+    top.append(label, state); el.append(top);
+    const last = document.createElement('div'); last.className = r.error ? 'err' : 'last';
+    last.textContent = r.error || (r.log[r.log.length - 1] || '').replace(/^\S+ /, '');
+    el.append(last);
+    if (r.files.length) {
+      const files = document.createElement('div'); files.className = 'files';
+      for (const f of r.files) {
+        const a = document.createElement('a'); a.target = '_blank';
+        a.href = `/file?id=${encodeURIComponent(r.id)}&name=${encodeURIComponent(f)}`;
+        a.textContent = f.endsWith('.pdf') ? 'Tailored PDF' : f === 'report.md' ? 'What changed' : f;
+        files.append(a);
+      }
+      const ob = document.createElement('button'); ob.type = 'button'; ob.className = 'link'; ob.textContent = 'Open folder';
+      ob.addEventListener('click', () => post('/open', { id: r.id }).catch(err => { formerr.textContent = err.message; }));
+      files.append(ob);
+      const dir = document.createElement('div'); dir.className = 'dir'; dir.textContent = r.dir;
+      el.append(files, dir);
+    }
+    const det = document.createElement('details'); det.dataset.id = r.id; det.open = open.has(r.id);
+    const sum = document.createElement('summary'); sum.textContent = 'Log';
+    const pre = document.createElement('pre'); pre.textContent = r.log.join('\n');
+    det.append(sum, pre); el.append(det);
+    return el;
+  }));
+  timer = setTimeout(poll, runs.some(r => !r.done) ? 2500 : 4000);  // keeps picking up jobs the extension starts
+}
+poll();
+</script>
+</body>
+</html>
