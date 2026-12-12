@@ -351,7 +351,7 @@ async function poll() {
       for (const f of r.files) {
         const a = document.createElement('a'); a.target = '_blank';
         a.href = `/file?id=${encodeURIComponent(r.id)}&name=${encodeURIComponent(f)}`;
-        a.textContent = f.endsWith('.pdf') ? 'Tailored PDF' : f === 'report.md' ? 'What changed' : f;
+        a.textContent = f.includes('Cover Letter') ? 'Cover letter' : f.endsWith('.pdf') ? 'Tailored PDF' : f === 'report.md' ? 'What changed' : f;
         files.append(a);
       }
       const ob = document.createElement('button'); ob.type = 'button'; ob.className = 'link'; ob.textContent = 'Open folder';

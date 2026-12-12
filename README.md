@@ -17,7 +17,11 @@ Tailors a resume's wording to one job posting without touching its design.
    - An edit can't add a number its bullet didn't already have.
    - The page is re-rendered in Chrome. A block that wraps to more lines than the original goes back
      to Opus to shorten (2 tries), then reverts. The page count can't grow.
-6. **Output**, one folder per job:
+6. **Cover letter**: Opus writes a one-page letter from the dossier, the agreed keywords and the
+   finished resume (the only source of facts about you), following `skills/cover`. It is rendered
+   with the resume's name, contact line and font. Any number in it that isn't on the resume is listed
+   in report.md. If the letter fails, the resume is still delivered.
+7. **Output**, one folder per job:
 
    ```
    runs/
@@ -25,7 +29,9 @@ Tailors a resume's wording to one job posting without touching its design.
      Acme Inc/
        Head of Marketing (2026-12-12)/
          Jane Doe Resume - Acme Inc - Head of Marketing.pdf
-         report.md                              keywords hit, every change, new words to check, rejected edits
+         Jane Doe Cover Letter - Acme Inc - Head of Marketing.pdf
+         report.md                              keywords hit, every change, new words to check, rejected edits,
+                                                the cover letter's text and any number in it not on the resume
          work/                                  posting text, screenshots, model answers, HTML, original PDF, log
      _in-progress/                              running jobs, and failed ones (with their log)
    ```
@@ -54,7 +60,7 @@ It starts at login in the tray (toggle in the tray menu) and notifies you when a
 
 Your data lives in `~/Documents/JobSwipe/` (`JOBSWIPE_DATA` overrides): `resumes/` (saved base
 resumes), `settings.json` (which one is the default), and optionally `skills/research` and
-`skills/writing` for your own skill files.
+`skills/writing` and `skills/cover` for your own skill files.
 
 **Models:** the app lists the model CLIs it can drive (`claude`, `codex`, `grok`) and whether each is
 installed on this computer; switch each researcher on or off under *Models*. The choice is saved per
@@ -105,10 +111,11 @@ call does the research and the rewrite. Same checks and output, a fraction of th
 ## Skills
 
 `skills/research/*.md` go into the scout's prompt; `skills/writing/*.md` go into every researcher's
-and the writer's prompt. Files are read per job, so edits apply to the next run, and any `.md` you
-add to either folder is picked up. The two included skills are adapted from
+and the writer's prompt; `skills/cover/*.md` go into the cover letter prompt. Files are read per job, so edits apply to the next run, and any `.md` you
+add to any of them is picked up (including under your data folder's `skills/`). The two included skills are adapted from
 [varunr89/resume-tailoring-skill](https://github.com/varunr89/resume-tailoring-skill) (MIT) and
 ComposioHQ's tailored-resume-generator: success profile, evidence matching, reframing, ATS hygiene.
+The cover letter skill is JobSwipe's own.
 
 Bulk jobs all run at the same time. Each job starts its own fresh `claude` and `codex`
 processes (no shared sessions or memory) and its own Chrome, so jobs never see each other's posting.

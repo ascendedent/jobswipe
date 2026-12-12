@@ -334,6 +334,7 @@ R2_SCHEMA = schema_obj({"keywords": {"type": "array", "items": S}, "edits": {"ty
 WRITE_SCHEMA = schema_obj({"edits": {"type": "array", "items": schema_obj({"id": S, "text": S})}, "summary": S})
 QUICK_SCHEMA = schema_obj({"company": S, "target_title": S, "keywords": {"type": "array", "items": S},
                            "edits": WRITE_SCHEMA["properties"]["edits"], "summary": S})
+COVER_SCHEMA = schema_obj({"greeting": S, "paragraphs": {"type": "array", "items": S}, "sign_off": S})
 
 
 def first_json(text):
@@ -538,6 +539,56 @@ Shorten the EDIT segments in those blocks (keep the most important keywords) so 
 RESUME SEGMENTS (current text, line counts are the original budgets):
 {resume}"""
 
+def resume_text(segs, edits):
+    """The finished resume as plain text, one block per line."""
+    lines, last = [], None
+    for sid, s in segs.items():
+        t = edits.get(sid, s["text"])
+        if s["block"] and s["block"] == last:
+            lines[-1] += " " + t
+        else:
+            lines.append(t)
+        last = s["block"]
+    return "\n".join(lines)
+
+
+def cover_prompt(job, resume, agreed, strategy, note=NO_TOOLS):
+    return f"""Write the cover letter that goes with this tailored resume, following the skill. {note}
+Keywords the research team agreed on (use the ones the resume supports): {json.dumps(agreed[:25], ensure_ascii=False)}
+How the resume was tailored: {strategy or "(not recorded)"}
+Return: greeting; paragraphs (the letter body, 3 to 5 paragraphs of plain text, without the greeting or sign-off); sign_off.
+
+{job}
+
+{skills("cover")}
+
+TAILORED RESUME (the only source of facts about the candidate):
+{resume}"""
+
+
+CONTACT = re.compile(r"@|\d{3}[-.\s]\d{3}[-.\s]\d{4}|linkedin|https?://|\.(?:com|ai|io|app|me|dev|org|net)\b", re.I)
+
+
+def letter_html(src, letter, segs, day):
+    """A one-page letter in the resume's own font and page size, under its name and contact line."""
+    person = next((s["text"] for s in segs.values() if s["h1"]), "")
+    # shortcut: the contact line is header text that looks like an email, phone or link; a plain city line is left out
+    contact = [s["text"] for s in list(segs.values())[:15] if CONTACT.search(s["text"])]
+    fonts = "".join(re.findall(r"<link\b[^>]*\bfont[^>]*>", src, re.I))
+    faces = "".join(re.findall(r"@import[^;]*font[^;]*;|@font-face\s*\{[^}]*\}", src, re.I))
+    family = re.search(r"(?:body|html)[^{}]*\{[^}]*?font-family:\s*([^;}]+)", src, re.I)
+    size = re.search(r"@page[^{]*\{[^}]*?size:\s*([^;}]+)", src, re.I)
+    e = lambda t: html.escape(" ".join(str(t).split()), quote=False)
+    body = [p for para in letter["paragraphs"] for p in re.split(r"\n\s*\n", str(para)) if p.strip()]
+    return (f'<!DOCTYPE html><html><head><meta charset="utf-8"><title>Cover letter</title>{fonts}<style>{faces}'
+            f"@page{{margin:0.9in;{'size:' + size.group(1).strip() if size else ''}}}"
+            f"body{{margin:0;font-family:{family.group(1).strip() if family else 'Georgia, serif'};font-size:10.5pt;line-height:1.5;color:#222}}"
+            "h1{font-size:20pt;margin:0 0 2pt}.contact{font-size:9pt;color:#555;margin:0 0 22pt}p{margin:0 0 10pt}"
+            f'</style></head><body><h1>{e(person)}</h1><p class="contact">{" · ".join(map(e, contact))}</p>'
+            f"<p>{day:%B} {day.day}, {day.year}</p><p>{e(letter['greeting'])}</p>"
+            + "".join(f"<p>{e(p)}</p>" for p in body)
+            + f"<p>{e(letter['sign_off'])}<br>{e(person)}</p></body></html>")
+
 # ---------------------------------------------------------------- pipeline
 
 def fetch(url):
@@ -681,7 +732,21 @@ def run(base, urls, job_text, shots, out, log=print, quick=False):
             pages = render_pdf(src, base.parent, out / "resume.html", out / "resume.pdf")
         log(f"Layout fixed by reverting what would not fit ({pages} page(s))")
 
-    report(out, segs, edits, dropped, agreed, r1, final, base_pages)
+    log(("Claude" if quick else "Opus") + " writes the cover letter from the tailored resume")
+    cover = None
+    try:
+        job = (dossier_text(None, job_txt) + f"\n\nCOMPANY: {final['company']}\nJOB TITLE: {final['target_title']}") if quick else dossier
+        cover = agent("claude", cover_prompt(job, resume_text(segs, edits), agreed, final.get("summary", ""), brief if quick else NO_TOOLS),
+                      COVER_SCHEMA, jobdir, tools=("Read",) if quick else (), **(QUICK if quick else WRITER))
+        save("cover.json", cover)
+        cpages = render_pdf(letter_html(src, cover, segs, datetime.date.today()), base.parent, out / "cover_letter.html", out / "cover_letter.pdf")
+        if cpages > 1:
+            log(f"  the cover letter runs to {cpages} pages")
+    except Exception as e:
+        cover = None
+        log(f"Cover letter: FAILED ({str(e)[:300]}); the resume is still done")
+
+    report(out, segs, edits, dropped, agreed, r1, final, base_pages, cover)
     for f in (".measure.html", ".original.html"):
         (out / f).unlink(missing_ok=True)
     dest = finalize(out, r1, segs)
@@ -711,6 +776,8 @@ def finalize(work, r1, segs):
     person = next((s["text"] for s in segs.values() if s["h1"]), "")
     pdf = f"{person + ' ' if person else ''}Resume - {company} - {role}.pdf"
     shutil.move(work / "resume.pdf", dest / pdf)
+    if (work / "cover_letter.pdf").exists():
+        shutil.move(work / "cover_letter.pdf", dest / f"{person + ' ' if person else ''}Cover Letter - {company} - {role}.pdf")
     shutil.move(work / "report.md", dest / "report.md")
     shutil.move(str(work), dest / "work")
     with INDEX_LOCK, open(runs / "index.md", "a", encoding="utf-8") as f:
@@ -722,7 +789,7 @@ def words(text):
     return {w.lower() for w in re.findall(r"[A-Za-z][A-Za-z+#.-]{2,}", text)}
 
 
-def report(out, segs, edits, dropped, agreed, r1, final, pages):
+def report(out, segs, edits, dropped, agreed, r1, final, pages, cover=None):
     orig = " ".join(s["text"] for s in segs.values())
     new = " ".join(edits.get(sid, s["text"]) for sid, s in segs.items())
     titles = sorted({v.get("target_title", "") for v in r1.values()} - {""})
@@ -736,6 +803,10 @@ def report(out, segs, edits, dropped, agreed, r1, final, pages):
     lines += ["", "## New words to check are true", "", ", ".join(introduced) or "(none)"]
     lines += ["", "## Rejected or reverted edits", ""] + ([f"- {sid}: {why}" for sid, why in dropped] or ["(none)"])
     lines += ["", "## Researcher notes", ""] + [f"- **{n}**: {v['notes']}" for n, v in r1.items() if v.get("notes")]
+    if cover:
+        letter = "\n\n".join([cover["greeting"], *cover["paragraphs"], cover["sign_off"]])
+        extra = sorted(set(nums(letter)) - set(nums(orig + " " + new)))
+        lines += ["", "## Cover letter", "", "Numbers not found in the resume (check them): " + (", ".join(extra) or "(none)"), "", letter]
     (out / "report.md").write_text("\n".join(lines), encoding="utf-8")
 
 # ---------------------------------------------------------------- queue, logging, local web app
@@ -790,7 +861,8 @@ def launch(base, urls, text, shots, work, quick=False, source="app"):
 
 def finished_files(st):
     d = Path(st["dir"]) if st["dir"] else None
-    return sorted(f.name for f in d.iterdir() if f.is_file()) if d else []
+    order = lambda n: (not n.endswith(".pdf"), "Cover Letter" in n, n)  # resume, cover letter, then the report
+    return sorted((f.name for f in d.iterdir() if f.is_file()), key=order) if d else []
 
 
 def resume_list():
@@ -1057,6 +1129,12 @@ def selftest():
     assert "Acme" in d and "raw" not in d and "raw" in dossier_text(None, "raw")
     assert "Reframing" in research_prompt(d, "r", ["claude", "codex"]) and NO_TOOLS in write_prompt(d, "r", [], {"claude": {}})
     assert "2 researchers (Claude, Codex)" in research_prompt(d, "r", ["claude", "codex"])
+    assert resume_text(segs, ok) == "Jane Doe\nAcme · Jan 2020 to Present\nBuilt a x.ai tool that cut costs 50%.\nLed creative & operations.\nRan 15-30 A/B tests weekly."
+    assert "Banned:" in cover_prompt(d, "r", ["sql"], "s") and NO_TOOLS in cover_prompt(d, "r", [], "")
+    lt = letter_html(fix.replace("<style>", "<style>body{font-family:Inter, sans-serif}@page{size:A4}"),
+                     {"greeting": "Dear Acme <team>,", "paragraphs": ["One.\n\nTwo.", "Three."], "sign_off": "Sincerely,"}, segs, datetime.date(2026, 3, 5))
+    assert "font-family:Inter, sans-serif" in lt and "size:A4" in lt and "<h1>Jane Doe</h1>" in lt and "x.ai" in lt
+    assert "March 5, 2026" in lt and "Dear Acme &lt;team&gt;," in lt and lt.count("<p>") == 6 and "Sincerely,<br>Jane Doe" in lt
     class H:  # the local API's origin rules
         server = type("S", (), {"server_address": ("127.0.0.1", 8731)})()
         def __init__(self, host, origin):

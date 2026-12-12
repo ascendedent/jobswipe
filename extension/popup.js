@@ -59,13 +59,14 @@ async function poll() {
     const s = document.createElement('div'); s.className = 's';
     s.textContent = r.error ? `Failed: ${r.error}` : r.done ? 'Done' : (r.log[r.log.length - 1] || 'Working…').replace(/^\S+ /, '');
     el.append(t, s);
-    const pdf = r.files.find(f => f.endsWith('.pdf'));
+    const link = (name, text) => Object.assign(document.createElement('a'), { textContent: text, target: '_blank',
+      href: `${APP}/file?id=${encodeURIComponent(r.id)}&name=${encodeURIComponent(name)}` });
+    const pdf = r.files.find(f => f.endsWith('.pdf') && !f.includes('Cover Letter'));
+    const cover = r.files.find(f => f.includes('Cover Letter'));
     if (pdf) {
-      const a = Object.assign(document.createElement('a'), { textContent: 'Open PDF', target: '_blank',
-        href: `${APP}/file?id=${encodeURIComponent(r.id)}&name=${encodeURIComponent(pdf)}` });
       const b = Object.assign(document.createElement('button'), { className: 'link', textContent: 'Show folder' });
       b.addEventListener('click', () => api('/open', { id: r.id }).catch(e => say(e.message, true)));
-      el.append(a, b);
+      el.append(link(pdf, 'Open PDF'), ...(cover ? [link(cover, 'Cover letter')] : []), b);
     }
     return el;
   }));
