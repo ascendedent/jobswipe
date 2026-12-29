@@ -1,14 +1,15 @@
 # JobSwipe: Chrome Web Store listing
 
 Everything to paste into the Developer Dashboard, in the order the dashboard asks for it.
-Images are in this folder. Package version 1.0.1. The detailed description field renders
+Images are in this folder. Upload whatever package version is newest when you submit. The detailed description field renders
 plain text, so it uses `•` bullets and blank lines, not Markdown.
 
 ## 0. Package
 
-Upload `JobSwipe-Extension-1.0.1.zip` from the v1.0.1 GitHub release, or build it from the repo root:
+Upload `JobSwipe-extension.zip` from the latest GitHub release
+(https://github.com/ascendedent/jobswipe/releases/latest/download/JobSwipe-extension.zip), or build it from the repo root:
 
-    npm run dist:ext        # writes dist/JobSwipe-Extension-1.0.1.zip, manifest.json at the zip root
+    npm run dist:ext        # writes dist/JobSwipe-Extension-<version>.zip, manifest.json at the zip root
 
 ## 1. Store listing tab
 
@@ -25,22 +26,28 @@ Send the job listing you're looking at to the JobSwipe desktop app, tailored aga
 
     Tailor your resume to the job you're looking at, without touching its design.
 
-    JobSwipe is a companion to the free JobSwipe desktop app (Mac, Windows, Linux). On a job listing, click the toolbar button or right-click the page, and the app rewrites your resume's wording for that job. Only the words change: the layout, fonts, sections, titles, dates and page count stay exactly as they are, and you get a PDF.
+    JobSwipe is a companion to the free JobSwipe desktop app (Mac, Windows, Linux). On a job listing, click the toolbar button or right-click the page, and the app rewrites your resume's wording for that job. Only the words change: the layout, fonts, sections, titles, dates and page count stay exactly as they are, and you get a PDF, with a matching cover letter.
 
     Get the desktop app: https://ascendedent.com/jobswipe/
+    JobSwipe is open source (GPL-3.0). Read the code before you install: https://github.com/ascendedent/jobswipe
 
     ONE CLICK FROM THE LISTING
     • Reads the job page you're on, including listings behind a login such as LinkedIn.
     • Job boards that show the posting in a frame (Greenhouse, Lever, Ashby) work too.
     • Select the posting text first to send only that.
     • Pick which saved resume to use. Your choice becomes the default, also for the right-click menu.
-    • Tailor to this job (about 3 minutes) or Quick (about 45 seconds).
+    • Tailor to this job (about 4 to 5 minutes) or Quick (faster, Claude only).
     • Recent jobs from Chrome are listed in the popup, with Open PDF and Show folder when they're done.
 
     HOW THE APP TAILORS
     • A scout reads the posting and looks up the company.
     • Claude and Codex each propose keywords and edits, then review each other. Claude Opus writes the final wording. Quick mode uses Claude alone.
     • Uses the posting's exact phrases where they're true, places them where screeners and recruiters look first, and backs each one with evidence already in your resume. Built for ATS and AI screeners.
+
+    A COVER LETTER WITH EVERY RESUME
+    • Claude writes a matching cover letter from the posting and your tailored resume, using only experience that's on your resume.
+    • It uses your resume's name, contact details and font, and is saved as a PDF beside the resume.
+    • Any number in it that isn't on your resume is listed in the report for you to check.
 
     TRUTH AND LAYOUT GUARDS
     • Numbers can't be invented.
@@ -59,8 +66,9 @@ Send the job listing you're looking at to the JobSwipe desktop app, tailored aga
     PRIVATE BY DESIGN
     • The extension talks only to the JobSwipe app on your own computer (127.0.0.1). It has no access to any other site.
     • It reads a page only when you click it. No analytics, no tracking, nothing stored, nothing sent to us.
-    • The app sends the posting and your resume to Anthropic and OpenAI through your own signed-in Claude Code and Codex, to do the rewriting.
+    • The app sends the posting and your resume to Anthropic and OpenAI through your own signed-in Claude Code and Codex, to do the rewriting. Grok is optional and off by default: if you turn it on in the app, they also go to xAI through your own Grok login, or through Cursor if that is how you signed in to Grok.
 
+    Source code: https://github.com/ascendedent/jobswipe
     Privacy policy: https://ascendedent.com/jobswipe/privacy
     Questions or problems: info@ascendedent.com
 
@@ -121,7 +129,7 @@ Recommended, to match what a reviewer sees in the code (the same choice made for
 - **Web history**: check. The listing's address is sent with it.
 - Everything else: leave unchecked. The extension never reads the resume itself, only its file name.
 
-Reason: the extension sends both only to the local app, but the app then passes the posting to Anthropic and OpenAI through the user's own Claude Code and Codex to do the rewriting. Declaring it is the honest reading and avoids a mismatch with the privacy policy.
+Reason: the extension sends both only to the local app, but the app then passes the posting to Anthropic and OpenAI through the user's own Claude Code and Codex to do the rewriting, and also to xAI (or through Cursor, if that is how the user signed in to Grok) if the user turns on Grok in the app (off by default). Declaring it is the honest reading and avoids a mismatch with the privacy policy.
 
 **Certifications:** check all three.
 - I do not sell or transfer user data to third parties, outside of the approved use cases
@@ -148,7 +156,6 @@ reviewer a clear path:
 
     With the app running and a resume added (any HTML resume), open a job listing such as a Greenhouse or Lever posting, click the JobSwipe toolbar icon and press "Tailor to this job" or "Quick". The popup shows the job under "Recent from Chrome", and the app shows it under Runs. Producing the tailored PDF needs the reviewer's own Claude Code (and, for the full mode, Codex) sign-in, because the app runs those tools on the user's own subscription.
 
-## 5. After it is approved
+## 5. Live
 
-Send the store URL so the "Coming to the Chrome Web Store" button on https://ascendedent.com/jobswipe/
-(marked `CWS-LINK`) becomes "Add to Chrome", and `downloadUrl` is added to the page's JSON-LD.
+https://chromewebstore.google.com/detail/jobswipe/aikjpcenmoljgaekkgnbnhofekagjhgo
